@@ -55,11 +55,17 @@
       .hud { bottom: max(17px, env(safe-area-inset-bottom)); }
     }
     @media (max-height: 460px) { .source { top: 6px; bottom: 42px; } .hud { bottom: 10px; } }
+    @media (max-width: 420px) {
+      .hud { padding-inline: 14px; gap: 6px; }
+      .hint { font-size: 11px; gap: 5px; letter-spacing: .015em; }
+      .controls { gap: 4px; }
+      .icon-button { width: 36px; height: 36px; }
+    }
   </style>
 </head>
 <body>
 <main aria-label="冬夜粒子圣诞树">
-  <div id="stage" class="stage" tabindex="0" role="region" aria-label="旋转的粒子圣诞树。左右拖动或使用左右方向键旋转，空格键暂停或继续。">
+  <div id="stage" class="stage" tabindex="0" role="region" aria-label="旋转的粒子圣诞树。轻点树冠或按回车绽放星屑，左右拖动或使用方向键旋转，空格键暂停或继续。">
     <canvas id="sky" aria-hidden="true"></canvas>
     <pre id="sourceCode" class="source" aria-hidden="true">def branch_path(angle, reach, root, upturn):
     path = []
@@ -109,15 +115,14 @@ def frost_tips(shoots, seed=1208):
         yield x, y, z, frost, size, glint
 
 
-def garland(samples=3500):
+def spiral(time, samples=1600):
     for i in range(samples):
-        u = i / samples
-        angle = 3.4 * tau * u - 0.75
+        u = (i / samples + time * 0.11) % 1
+        angle = 2.8 * tau * u - 0.75
         angle += 0.15 * sin(15 * u)
-        radius = 0.86 * (1 - u) ** 0.88
-        sag = (1 + sin(2 * angle)) * 0.025
+        radius = 1.04 * (1 - u) ** 0.88
         x = radius * cos(angle)
-        y = 0.31 + 1.75 * u - sag
+        y = 0.10 + 2.12 * u
         z = radius * sin(angle)
         yield x, y, z
 
@@ -132,13 +137,13 @@ from math import cos, sin, pi, sqrt, tau
 from random import Random
 
 needles = list(frost_tips(spruce_sprays()))
-lights = list(garland())
+lights = list(spiral(time=0))
 angle = 0.45</pre>
     <canvas id="tree" aria-hidden="true"></canvas>
     <canvas id="air" aria-hidden="true"></canvas>
   </div>
   <div class="hud">
-    <span class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-14-4-4 4 4 4m10-8 4 4-4 4"/></svg>左右拖动旋转</span>
+    <span class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-14-4-4 4 4 4m10-8 4 4-4 4"/></svg>拖动旋转 · 轻点树冠绽放星屑</span>
     <div class="controls">
       <button id="sourceButton" class="icon-button" aria-label="隐藏装饰代码" title="隐藏装饰代码" aria-controls="sourceCode" aria-expanded="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-13-2 16"/></svg>
@@ -297,26 +302,6 @@ angle = 0.45</pre>
     }
   }
 
-  // Champagne light follows an irregular festoon. Thin stretches separate the
-  // brighter, dusty arcs so the branch silhouette remains easy to read.
-  const ribbonSamples = 3500;
-  for (let i = 0; i < ribbonSamples; i++) {
-    const u = (i + random()) / ribbonSamples;
-    const a = -0.75 + u * turn * 3.40 + 0.15 * Math.sin(15 * u);
-    const accent = Math.pow(0.5 + 0.5 * Math.cos(2 * a + Math.sin(19 * u) * 0.65), 1.55);
-    if (random() > 0.12 + 0.88 * accent) continue;
-    const radial = crownRadius(u) * (0.954 + 0.048 * Math.cos(3 * a + 0.4)) + 0.009;
-    const ribbonY = 0.31 + 1.75 * u - (0.026 + 0.059 * (1 - u)) * (0.5 + 0.5 * Math.sin(2 * a + 0.70));
-    const scatter = random() ** 1.6;
-    const fan = scatter * (0.32 + accent * 0.68);
-    const radius = radial + fan * (0.031 + 0.105 * (1 - u)) - random() * 0.017;
-    const ry = ribbonY + fan * fan * (0.046 + 0.060 * (1 - u)) + signed() * (0.011 + 0.038 * fan);
-    const warm = random();
-    const x = radius * Math.cos(a);
-    const z = radius * Math.sin(a);
-    speck(x, ry, z, 1.0, 0.88 + 0.11 * warm, 0.65 + 0.28 * warm, 1.12 + random() * 1.37);
-    if (random() < 0.021 + accent * 0.027) speck(x, ry, z, 1, 0.92, 0.73, 3.5 + 1.9 * random(), 1);
-  }
 }
   function makeAmbience(backCanvas, frontCanvas, random) {
   const back = backCanvas.getContext("2d", { alpha: false });
@@ -328,6 +313,12 @@ angle = 0.45</pre>
   let height = 0;
   let glints = [];
   let flakes = [];
+  const bursts = [];
+  const meteorPasses = [
+    { start: 2.7, duration: 1.16, from: 0.97, direction: -1, altitude: 0.07, slope: 0.46 },
+    { start: 17.2, duration: 0.95, from: 0.025, direction: 1, altitude: 0.11, slope: 0.37 },
+    { start: 33.9, duration: 1.32, from: 0.91, direction: -1, altitude: 0.045, slope: 0.52 }
+  ];
   const highlights = document.createElement("canvas");
   const glowMap = document.createElement("canvas");
   const highlightCtx = highlights.getContext("2d");
@@ -388,6 +379,16 @@ angle = 0.45</pre>
     [0.73, "rgba(160,186,188,.04)"], [0.82, "rgba(120,205,220,.11)"],
     [0.87, "rgba(154,208,246,.16)"], [0.92, "rgba(180,150,224,.09)"],
     [1, "rgba(126,136,215,0)"]
+  ]);
+  const mintSprite = glowSprite([
+    [0, "#f4fff3"], [0.18, "rgba(204,255,227,.97)"],
+    [0.37, "rgba(128,249,209,.55)"], [0.65, "rgba(121,232,225,.12)"],
+    [1, "rgba(109,221,231,0)"]
+  ]);
+  const goldSprite = glowSprite([
+    [0, "#fffdf2"], [0.18, "rgba(255,233,170,.97)"],
+    [0.37, "rgba(255,194,109,.59)"], [0.65, "rgba(255,167,102,.14)"],
+    [1, "rgba(245,147,95,0)"]
   ]);
 
   function glowAt(sprite, x, y, rx, ry = rx) {
@@ -582,6 +583,105 @@ angle = 0.45</pre>
     front.drawImage(glowMap, region.x, region.y, region.w, region.h);
   }
 
+  function drawMeteor(time, view) {
+    const cycle = time % 47;
+    const pass = meteorPasses.find(p => cycle > p.start && cycle < p.start + p.duration);
+    if (!pass) return;
+    const progress = (cycle - pass.start) / pass.duration;
+    const travel = Math.min(width * 0.275, view.unit * 1.56);
+    const headX = pass.from * width + pass.direction * travel * progress;
+    const headY = height * pass.altitude + travel * pass.slope * progress;
+    const tail = Math.min(travel * progress, travel * 0.48);
+    const weight = Math.max(0.72, Math.min(1.4, view.unit / 255));
+    const strength = Math.min(1, progress * 9, (1 - progress) * 5.3);
+    front.save();
+    front.globalCompositeOperation = "lighter";
+    front.globalAlpha = strength;
+    front.translate(headX, headY);
+    front.rotate(Math.atan2(pass.slope, pass.direction));
+    const stream = front.createLinearGradient(-tail, 0, 0, 0);
+    stream.addColorStop(0, "rgba(111,150,255,0)");
+    stream.addColorStop(0.35, "rgba(126,169,248,.25)");
+    stream.addColorStop(0.74, "rgba(175,222,255,.69)");
+    stream.addColorStop(1, "#f3ffff");
+    front.fillStyle = stream;
+    front.beginPath();
+    front.moveTo(-tail, 0);
+    front.quadraticCurveTo(-tail * 0.28, -weight * 1.2, 0, -weight * 0.7);
+    front.lineTo(weight * 1.6, 0);
+    front.lineTo(0, weight * 0.7);
+    front.quadraticCurveTo(-tail * 0.28, weight * 1.2, -tail, 0);
+    front.fill();
+    glowAt(snowSprite, 0, 0, 7.5 * weight, 5.8 * weight);
+    for (let k = 1; k <= 3; k++) {
+      front.globalAlpha = strength * (0.55 - k * 0.10);
+      glowAt(snowSprite, -tail * (0.19 + 0.17 * k),
+        Math.sin(progress * 3 + k * 2) * weight * k, 2.1 * weight);
+    }
+    front.restore();
+  }
+
+  function burst(x, y, time, view) {
+    const size = Math.max(0.72, Math.min(1.4, view.unit / 260));
+    const motes = [];
+    const glintCount = 3 + Math.floor(random() * 4);
+    const count = 42 + glintCount;
+    const phase = random() * turn;
+    for (let i = 0; i < count; i++) {
+      const direction = phase + turn * (i + random() * 0.66) / count;
+      const speed = (30 + Math.sqrt(random()) * 141) * size;
+      motes.push({
+        vx: Math.cos(direction) * speed,
+        vy: Math.sin(direction) * speed * 0.87 - 21 * size,
+        gravity: (51 + random() * 22) * size,
+        radius: (0.82 + random() * 1.34) * size,
+        life: 0.78 + random() * 0.94,
+        angle: direction * 0.17 - 0.52, phase: random() * turn,
+        sprite: random() < 0.58 ? goldSprite : mintSprite,
+        glint: Math.floor((i + 1) * glintCount / count) > Math.floor(i * glintCount / count)
+      });
+    }
+    if (bursts.length >= 6) bursts.shift();
+    bursts.push({ u: x / width, v: y / height, start: time, size, motes });
+  }
+
+  function drawBursts(time) {
+    if (!bursts.length) return;
+    front.save();
+    front.globalCompositeOperation = "lighter";
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const event = bursts[i];
+      const age = time - event.start;
+      if (age >= 1.73) { bursts.splice(i, 1); continue; }
+      if (age < 0) continue;
+      const x = event.u * width, y = event.v * height;
+      const drift = -Math.expm1(-1.43 * age) / 1.43;
+      if (age < 0.35) {
+        front.globalAlpha = (1 - age / 0.35) * 0.92;
+        glowAt(goldSprite, x, y, (13 + 15 * age) * event.size);
+        glowAt(streakSprite, x, y, (10 + 12 * age) * event.size, 1.2 * event.size);
+      }
+      for (const mote of event.motes) {
+        if (age >= mote.life) continue;
+        const fade = 1 - age / mote.life;
+        const px = x + mote.vx * drift;
+        const py = y + mote.vy * drift + 0.5 * mote.gravity * age * age;
+        const radius = mote.radius * (0.48 + fade * 0.52);
+        front.globalAlpha = fade * (0.78 + 0.22 * Math.cos(age * 9 + mote.phase));
+        glowAt(mote.sprite, px, py, 2.7 * radius);
+        if (mote.glint && age > 0.03) {
+          front.save();
+          front.translate(px, py);
+          front.rotate(mote.angle);
+          glowAt(mote.sprite, 0, 0, radius * 6.2, radius * 0.91);
+          glowAt(mote.sprite, 0, 0, radius * 0.78, radius * 4.25);
+          front.restore();
+        }
+      }
+    }
+    front.restore();
+  }
+
   function drawTopper(time, yaw, view) {
     const tip = view.project(0, 2.225, 0, yaw);
     const radius = view.unit * 0.095;
@@ -687,6 +787,7 @@ angle = 0.45</pre>
       front.drawImage(snowSprite, g.x - span / 2, g.y - span / 2, span, span);
     }
     front.globalAlpha = 1;
+    drawMeteor(time, view);
     drawTopper(time, yaw, view);
     for (const f of flakes) {
       const x = (f.u * (width + 48) + time * f.speed * 0.16 +
@@ -697,9 +798,10 @@ angle = 0.45</pre>
       front.drawImage(snowSprite, x - size / 2, y - size / 2, size, size);
     }
     front.globalAlpha = 1;
+    drawBursts(time);
   }
 
-  return { resize, draw };
+  return { resize, draw, burst };
 }
   function seededRandom(initial) {
   let seed = initial >>> 0;
@@ -740,6 +842,74 @@ function makeView(width, height) {
   };
 }
 
+// Independent embers and small groups with a shared speed ride the same helix.
+// A comet's trailing flecks retain their distance from its brighter head.
+function makeGoldStream(detail) {
+  const random = seededRandom(18293);
+  const turn = Math.PI * 2;
+  const seeds = [];
+  function ember(start, speed, width, size, light, head = false) {
+    const direction = turn * random();
+    const spread = width * Math.sqrt(random());
+    seeds.push({
+      start, speed, size, light, head,
+      radial: spread * Math.cos(direction),
+      vertical: spread * Math.sin(direction),
+      phase: turn * random(), warmth: random()
+    });
+  }
+  const grains = Math.round(1540 * detail);
+  for (let i = 0; i < grains; i++) {
+    const gauze = random() < 0.19;
+    ember((i + random()) / grains, 0.046 + 0.018 * random(), gauze ? 0.040 : 0.012,
+      1.65 + 2.45 * random() ** 2, 0.56 + 0.37 * random());
+  }
+  const knots = 7;
+  for (let k = 0; k < knots; k++) {
+    const start = (k + 0.18 + 0.60 * random()) / knots;
+    const speed = 0.064 + 0.006 * random();
+    const length = 0.026 + 0.016 * random();
+    const tailCount = Math.round(63 * detail);
+    for (let j = 0; j < tailCount; j++) {
+      const tail = random() ** 1.65;
+      ember(start - length * tail, speed, 0.003 + 0.022 * tail,
+        2.1 + 2.5 * (1 - tail) * random(), 0.37 + 0.60 * (1 - tail));
+    }
+    ember(start, speed, 0, 6.4 + 1.1 * random(), 1, true);
+  }
+  // The same interleaved buffer drives both the GPU pass and the Canvas fallback.
+  const data = new Float32Array(seeds.length * 9);
+  for (let index = 0; index < seeds.length; index++) {
+    const p = seeds[index], offset = index * 9;
+    data[offset + 3] = 1;
+    data[offset + 4] = 0.65 + 0.19 * p.warmth;
+    data[offset + 5] = 0.16 + 0.24 * p.warmth;
+    data[offset + 6] = p.size;
+    data[offset + 7] = p.head ? 4 : 3;
+  }
+  function update(time) {
+    for (let i = 0; i < seeds.length; i++) {
+      const p = seeds[i], offset = i * 9;
+      const travel = p.start + p.speed * time;
+      const u = travel - Math.floor(travel);
+      const remaining = 1 - u;
+      const turnAngle = -0.96 + 2.82 * turn * u + 0.14 * Math.sin(turn * u);
+      const width = 0.29 + 0.71 * remaining;
+      const sway = 0.0045 * Math.sin(21 * u + p.phase);
+      const radius = 0.987 * Math.pow(remaining, 0.79) + 0.009 + width * (p.radial + sway);
+      data[offset] = radius * Math.cos(turnAngle);
+      data[offset + 1] = 0.093 + 2.12 * u + width * (p.vertical + 0.003 * Math.sin(18 * u + p.phase));
+      data[offset + 2] = radius * Math.sin(turnAngle);
+      const end = Math.min(1, u / 0.054, remaining / 0.060);
+      const fade = end * end * (3 - 2 * end);
+      const shimmer = 0.85 + 0.15 * Math.sin(time * 3.1 + p.phase + u * 20);
+      data[offset + 8] = p.light * fade * (p.head ? 1 : shimmer);
+    }
+  }
+  update(0);
+  return { data, update };
+}
+
 const vertexSource = `
 precision highp float;
 attribute vec3 position;
@@ -758,6 +928,7 @@ varying vec3 color;
 varying float kind;
 varying float shimmer;
 varying float flare;
+varying float streamLight;
 
 vec3 rotateY(vec3 p, float a) {
   float c = cos(a);
@@ -782,6 +953,8 @@ void main() {
   flare = step(0.967, particle.z);
   float scale = max(0.72, unit / 270.0) * perspective;
   float size = max(0.82, particle.x * scale * (kind < 0.5 ? 1.25 : 1.0));
+  streamLight = particle.z * (0.46 + 0.54 * smoothstep(-0.34, 0.34, p.z));
+  if (kind > 2.5) size *= kind > 3.5 ? 3.7 : 2.28;
   if (kind > 0.5 && kind < 1.5) {
     size *= (2.8 + 0.3 * shimmer) * (1.0 + 2.8 * flare);
   }
@@ -797,11 +970,21 @@ varying vec3 color;
 varying float kind;
 varying float shimmer;
 varying float flare;
+varying float streamLight;
 void main() {
   vec2 point = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(point, point);
   if (r2 > 1.0) discard;
-  if (kind > 0.5 && kind < 1.5) {
+  if (kind > 2.5) {
+    float head = step(3.5, kind);
+    float core = exp(-r2 * mix(11.0, 26.0, head));
+    float halo = exp(-r2 * 4.3) * (1.0 - r2);
+    vec2 rays = abs(vec2(point.x + 0.2 * point.y, point.y - 0.2 * point.x));
+    float glint = head * exp(-min(rays.x, rays.y) * 38.0) * (1.0 - r2) * (1.0 - r2);
+    vec3 gold = mix(color, vec3(1.0, 0.96, 0.72), core * (0.14 + 0.59 * head));
+    float alpha = min(1.0, core + 0.23 * halo + 0.65 * glint) * streamLight;
+    gl_FragColor = vec4(gold, alpha);
+  } else if (kind > 0.5 && kind < 1.5) {
     vec2 lens = point * (1.0 + 2.8 * flare);
     float distance2 = dot(lens, lens);
     float core = exp(-distance2 * 19.0);
@@ -851,14 +1034,19 @@ function makeGLRenderer(canvas) {
   data.set(lights, solids.length);
   const solidCount = solids.length / 9;
   const lightCount = lights.length / 9;
+  const stream = makeGoldStream(1);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  ["position","pigment","particle"].forEach((name, i) => {
-    const location = gl.getAttribLocation(program, name);
-    gl.enableVertexAttribArray(location);
-    gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 36, i * 12);
-  });
+  const streamBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, streamBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, stream.data.byteLength, gl.DYNAMIC_DRAW);
+  const attributes = ["position", "pigment", "particle"].map(name => gl.getAttribLocation(program, name));
+  for (const location of attributes) gl.enableVertexAttribArray(location);
+  function bindPoints(source) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, source);
+    attributes.forEach((location, i) => gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 36, i * 12));
+  }
   gl.clearColor(0, 0, 0, 0);
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -879,11 +1067,16 @@ function makeGLRenderer(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(uniforms.yaw, angle);
       gl.uniform1f(uniforms.clock, time);
+      bindPoints(buffer);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.POINTS, 0, solidCount);
       gl.depthMask(false);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.POINTS, solidCount, lightCount);
+      stream.update(time);
+      bindPoints(streamBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, stream.data);
+      gl.drawArrays(gl.POINTS, 0, stream.data.length / 9);
     }
   };
 }
@@ -893,6 +1086,37 @@ function makeCanvasRenderer(canvas) {
   const points = [];
   const noise = seededRandom(29810);
   const buckets = Array.from({ length: 40 }, () => []);
+  const stream = makeGoldStream(0.48);
+  function goldSprite(head, pale) {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 48;
+    const pen = sprite.getContext("2d");
+    const halo = pen.createRadialGradient(24, 24, 0, 24, 24, 24);
+    halo.addColorStop(0, head ? "#fff5b7" : pale ? "#ffde83" : "#ffc455");
+    halo.addColorStop(head ? 0.22 : 0.34, "rgba(255,179,50,.56)");
+    halo.addColorStop(0.66, "rgba(242,145,24,.12)");
+    halo.addColorStop(1, "rgba(242,145,24,0)");
+    pen.fillStyle = halo;
+    pen.fillRect(0, 0, 48, 48);
+    if (head) {
+      pen.translate(24, 24);
+      pen.rotate(-0.2);
+      for (let ray = 0; ray < 4; ray++) {
+        const light = pen.createLinearGradient(0, 0, 22, 0);
+        light.addColorStop(0, "#fff3aa");
+        light.addColorStop(1, "rgba(255,186,50,0)");
+        pen.fillStyle = light;
+        pen.beginPath();
+        pen.moveTo(0, -1.5);
+        pen.lineTo(23, 0);
+        pen.lineTo(0, 1.5);
+        pen.fill();
+        pen.rotate(Math.PI / 2);
+      }
+    }
+    return sprite;
+  }
+  const goldSprites = [goldSprite(false, false), goldSprite(false, true), goldSprite(true, true)];
   const sparkle = document.createElement("canvas");
   sparkle.width = sparkle.height = 64;
   const star = sparkle.getContext("2d");
@@ -915,12 +1139,26 @@ function makeCanvasRenderer(canvas) {
     const rgb = [r, g, b].map(value => Math.round(Math.min(1, value) * 255));
     points.push({ x, y, z, size, kind, phase: noise() * 7, color: "rgb(" + rgb.join(",") + ")" });
   }, seededRandom(65120), 0.24);
+  const streamStart = points.length;
+  for (let offset = 0; offset < stream.data.length; offset += 9) {
+    const kind = stream.data[offset + 7];
+    const sprite = goldSprites[kind === 4 ? 2 : Number(stream.data[offset + 4] > 0.745)];
+    points.push({ x: 0, y: 0, z: 0, size: stream.data[offset + 6], kind, sprite, opacity: 0 });
+  }
   return {
     resize() { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); },
     draw(time, angle) {
       ctx.clearRect(0, 0, view.width, view.height);
       const c = Math.cos(angle), s = Math.sin(angle);
       const base = Math.max(0.72, view.unit / 270);
+      stream.update(time);
+      for (let offset = 0; offset < stream.data.length; offset += 9) {
+        const p = points[streamStart + offset / 9];
+        p.x = stream.data[offset];
+        p.y = stream.data[offset + 1];
+        p.z = stream.data[offset + 2];
+        p.opacity = stream.data[offset + 8];
+      }
       for (const bucket of buckets) bucket.length = 0;
       for (const p of points) {
         const z = p.z * c - p.x * s;
@@ -930,10 +1168,18 @@ function makeCanvasRenderer(canvas) {
         p.sx = view.cx + (p.x * c + p.z * s) * view.unit * scale;
         p.sy = view.centerY - (y * pitchCos - z * pitchSin) * view.unit * scale;
         p.radius = Math.max(0.50, p.size * base * scale * (p.kind === 0 ? 0.76 : 0.60));
+        if (p.kind >= 3) p.opacity *= 0.46 + 0.54 * Math.max(0, Math.min(1, (z + 0.34) / 0.68));
         buckets[Math.max(0, Math.min(39, Math.floor((depth + 1.15) * 17)))].push(p);
       }
       for (const bucket of buckets) {
         for (const p of bucket) {
+          if (p.kind >= 3) {
+            ctx.globalAlpha = p.opacity;
+            const radius = p.radius * (p.kind === 4 ? 3.1 : 2.25);
+            ctx.drawImage(p.sprite, p.sx - radius, p.sy - radius, 2 * radius, 2 * radius);
+            ctx.globalAlpha = 1;
+            continue;
+          }
           ctx.fillStyle = p.color;
           if (p.kind === 1) {
             const d = p.radius * (2.1 + 0.25 * Math.sin(time * 1.8 + p.phase));
@@ -998,6 +1244,17 @@ const play = document.getElementById("play");
 const full = document.getElementById("full");
 let running = !reduced.matches;
 let time = 0, angle = 0.45, previous = 0, frameId = 0, pointerId = null, lastX = 0;
+let pressX = 0, pressY = 0, dragged = false;
+function lightAt(x, y) {
+  const star = view.project(0, 2.225, 0, angle);
+  const skirt = view.project(0, 0.14, 0, angle);
+  const progress = (y - star.y) / (skirt.y - star.y);
+  if (progress < -0.05 || progress > 1.04) return;
+  const halfWidth = view.unit * (0.04 + 0.91 * Math.pow(Math.max(0, progress), 0.9)) + 7;
+  if (Math.abs(x - view.cx) > halfWidth) return;
+  ambience.burst(x, y, running ? time : time - 0.16, view);
+  if (!running) paint();
+}
 function paint() {
   renderer.draw(time, angle);
   ambience.draw(time, angle, view, treeCanvas);
@@ -1042,18 +1299,29 @@ window.addEventListener("resize", resize);
 stage.addEventListener("pointerdown", event => {
   if (!event.isPrimary || event.button !== 0) return;
   pointerId = event.pointerId;
-  lastX = event.clientX;
+  pressX = lastX = event.clientX;
+  pressY = event.clientY;
+  dragged = false;
   stage.setPointerCapture(pointerId);
-  stage.classList.add("dragging");
 });
 stage.addEventListener("pointermove", event => {
   if (event.pointerId !== pointerId) return;
+  if (!dragged) {
+    if (Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6) return;
+    dragged = true;
+    stage.classList.add("dragging");
+  }
   angle += (event.clientX - lastX) / view.unit * 1.65;
   lastX = event.clientX;
   if (!running) paint();
 });
 function release(event) {
   if (event.pointerId !== pointerId) return;
+  if (event.type === "pointerup" && !dragged &&
+      Math.hypot(event.clientX - pressX, event.clientY - pressY) < 6) {
+    const rect = stage.getBoundingClientRect();
+    lightAt(event.clientX - rect.left, event.clientY - rect.top);
+  }
   pointerId = null;
   stage.classList.remove("dragging");
 }
@@ -1063,6 +1331,11 @@ stage.addEventListener("lostpointercapture", release);
 document.addEventListener("keydown", event => {
   if (event.target.closest("button") || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.code === "Space") { event.preventDefault(); if (!event.repeat) togglePlayback(); }
+  if (event.key === "Enter" && !event.repeat) {
+    event.preventDefault();
+    const center = view.project(0, 1.15, 0, angle);
+    lightAt(center.x, center.y);
+  }
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault(); angle += event.key === "ArrowLeft" ? -0.15 : 0.15; paint();
   }
