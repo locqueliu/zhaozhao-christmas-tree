@@ -1,0 +1,1091 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080d29">
+  <title>冬夜 · 粒子圣诞树</title>
+  <style>
+    :root { color-scheme: dark; font-family: "DM Sans", "Segoe UI", "Microsoft YaHei", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080d29; }
+    main { position: fixed; inset: 0; overflow: hidden; isolation: isolate; }
+    .stage { position: absolute; inset: 0; outline-offset: -4px; touch-action: none; cursor: grab; }
+    .stage.dragging { cursor: grabbing; }
+    canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    :focus-visible { outline: 2px solid #f1d49d; outline-offset: 4px; }
+    button {
+      color: #dbe6fb; background: none; border: 0; font: inherit;
+      cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .source {
+      position: absolute; top: max(12px, env(safe-area-inset-top));
+      left: max(clamp(8px, 1.4vw, 22px), env(safe-area-inset-left));
+      bottom: max(58px, calc(env(safe-area-inset-bottom) + 46px));
+      width: min(30vw, 60ch); margin: 0; overflow: hidden;
+      font: clamp(10px, .94vw, 14px)/1.43 "IBM Plex Mono", Consolas, "Courier New", monospace;
+      letter-spacing: -.018em; white-space: pre; color: #c7d2e8; opacity: .82;
+      text-shadow: 0 1px 3px #0b0c32; pointer-events: none; user-select: none;
+      mask-image: linear-gradient(to right, black 76%, transparent),
+                  linear-gradient(to bottom, black 89%, transparent);
+      mask-composite: intersect;
+    }
+    .source .keyword { color: #d6c9f1; }
+    .source .comment { color: #93a8cf; }
+    .source .number { color: #eadcbe; }
+    .icon-button:hover { color: #fff5dd; }
+    .icon-button[aria-expanded="false"] { color: #8495b2; }
+    .hud { position: absolute; inset: auto 0 max(24px, env(safe-area-inset-bottom)); display: flex;
+      align-items: center; justify-content: space-between; padding: 0 clamp(20px, 3.1vw, 54px); pointer-events: none; }
+    .hint { display: flex; align-items: center; gap: 9px; font-size: 12px;
+      letter-spacing: .09em; color: #afbdd1; text-shadow: 0 1px 5px #090d24; }
+    .hint svg { width: 18px; height: 18px; }
+    .controls { display: flex; gap: 7px; pointer-events: auto; }
+    .icon-button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(13,20,49,.56); border: 1px solid rgba(185,202,233,.24); transition: background .2s, color .2s; }
+    .icon-button:hover { background: rgba(43,55,90,.8); }
+    .icon-button svg { width: 17px; height: 17px; }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    [hidden] { display: none !important; }
+    noscript { position: absolute; top: 45%; width: 100%; text-align: center; color: white; }
+    @media (max-aspect-ratio: 6/5), (max-width: 760px) {
+      .source { top: max(10px, env(safe-area-inset-top)); width: 42vw; font-size: clamp(9px, 1.7vw, 12px);
+        opacity: .60; mask-image: linear-gradient(to right, black 55%, transparent),
+                                   linear-gradient(to bottom, black 72%, transparent); }
+      .hud { bottom: max(17px, env(safe-area-inset-bottom)); }
+    }
+    @media (max-height: 460px) { .source { top: 6px; bottom: 42px; } .hud { bottom: 10px; } }
+  </style>
+</head>
+<body>
+<main aria-label="冬夜粒子圣诞树">
+  <div id="stage" class="stage" tabindex="0" role="region" aria-label="旋转的粒子圣诞树。左右拖动或使用左右方向键旋转，空格键暂停或继续。">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <pre id="sourceCode" class="source" aria-hidden="true">def branch_path(angle, reach, root, upturn):
+    path = []
+    for step in range(32):
+        t = step / 31
+        radius = reach * t
+        droop = reach * 0.07 * sin(pi * t)
+        lift = upturn * t * (0.36 + 0.64 * t)
+        x = radius * cos(angle)
+        y = root + lift - droop
+        z = radius * sin(angle)
+        path.append((x, y, z, t))
+    return path
+
+
+def spruce_sprays(levels=30):
+    # Each shoot has its own direction and curl.
+    rng = Random(65120)
+    golden_angle = pi * (3 - sqrt(5))
+    shoots = []
+    for level in range(levels):
+        u = level / levels
+        phase = level * golden_angle
+        height = 0.24 + 1.83 * u
+        crown = 0.86 * (1 - u) ** 0.88
+        young = level % 2 == 1
+        count = 5 if young else round(13 - 8.3 * u)
+        for i in range(count):
+            drift = rng.uniform(-0.19, 0.19)
+            angle = phase + tau * (i + drift) / count
+            reach = crown * rng.uniform(0.77, 1.04)
+            root = height + rng.uniform(-0.03, 0.03)
+            upturn = 0.055 + 0.094 * u
+            if young:
+                reach *= 0.62 + 0.14 * u
+            path = branch_path(angle, reach, root, upturn)
+            shoots.extend(path)
+    return shoots
+
+
+def frost_tips(shoots, seed=1208):
+    rng = Random(seed)
+    for x, y, z, t in shoots:
+        frost = max(0, t - 0.35)
+        size = rng.uniform(1.55, 2.87)
+        glint = rng.random() ** 3
+        yield x, y, z, frost, size, glint
+
+
+def garland(samples=3500):
+    for i in range(samples):
+        u = i / samples
+        angle = 3.4 * tau * u - 0.75
+        angle += 0.15 * sin(15 * u)
+        radius = 0.86 * (1 - u) ** 0.88
+        sag = (1 + sin(2 * angle)) * 0.025
+        x = radius * cos(angle)
+        y = 0.31 + 1.75 * u - sag
+        z = radius * sin(angle)
+        yield x, y, z
+
+
+def rotate(points, yaw):
+    c, s = cos(yaw), sin(yaw)
+    for x, y, z in points:
+        yield c * x + s * z, y, c * z - s * x
+
+
+from math import cos, sin, pi, sqrt, tau
+from random import Random
+
+needles = list(frost_tips(spruce_sprays()))
+lights = list(garland())
+angle = 0.45</pre>
+    <canvas id="tree" aria-hidden="true"></canvas>
+    <canvas id="air" aria-hidden="true"></canvas>
+  </div>
+  <div class="hud">
+    <span class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-14-4-4 4 4 4m10-8 4 4-4 4"/></svg>左右拖动旋转</span>
+    <div class="controls">
+      <button id="sourceButton" class="icon-button" aria-label="隐藏装饰代码" title="隐藏装饰代码" aria-controls="sourceCode" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-13-2 16"/></svg>
+      </button>
+      <button id="play" class="icon-button" aria-label="暂停动画" title="暂停动画（空格）">
+        <svg id="pauseIcon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11" stroke-width="2.3"/></svg>
+        <svg id="playIcon" viewBox="0 0 20 20" aria-hidden="true" hidden><path d="m6 4 9 6-9 6z" fill="currentColor" stroke-width=".6"/></svg>
+      </button>
+      <button id="full" class="icon-button" aria-label="进入全屏" title="进入全屏">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path id="fullShape" d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/></svg>
+      </button>
+    </div>
+  </div>
+  <noscript>请启用浏览器的 JavaScript 来观看粒子动画。</noscript>
+</main>
+<script>
+(() => {
+  "use strict";
+  function buildTree(add, random, detail) {
+  const turn = Math.PI * 2;
+  const fidelity = Math.pow(Math.min(1, Math.max(0.04, detail)), 1.2);
+  const dotScale = Math.pow(fidelity, -0.24);
+  const signed = () => random() * 2 - 1;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const crownRadius = u => 0.86 * Math.pow(Math.max(0, 1 - u), 0.88);
+  const ornaments = [];
+
+  function speck(x, y, z, red, green, blue, size, kind = 0) {
+    // Sampling after construction preserves the same branches at every density.
+    if (random() < fidelity) {
+      add(x, y, z, red, green, blue, size * dotScale, kind);
+    }
+  }
+
+  // The bark is widest at the roots, with vertical flutes and russet highlights.
+  for (let i = 0; i < 1300; i++) {
+    const h = i < 800 ? random() * 0.37 : random() * 2.08;
+    const a = random() * turn;
+    const flute = Math.sin(7 * a + 2 * h) * 0.07;
+    const radius = (0.045 * (1 - h / 2.14) + 0.038 * Math.exp(-17 * h)) * (1 + flute);
+    const light = 0.34 + random() * 0.35 + 0.18 * Math.cos(a - 0.7);
+    speck(radius * Math.cos(a), h, radius * Math.sin(a), 0.50 * light, 0.30 * light, 0.17 * light, 2.2);
+  }
+
+  // A spruce branch carries many swept, feather-like sprays on either side.
+  const levels = 30;
+  for (let level = 0; level < levels; level++) {
+    const u = level / levels;
+    // Smaller shoots occupy the spaces between the mature whorls.
+    const young = level % 2 === 1;
+    const h = 0.24 + 1.83 * u;
+    const breadth = crownRadius(u) * (young ? 0.62 + 0.14 * u : 1);
+    const branchCount = young ? 5 : Math.round(13 - u * 8.3);
+    const phase = level * 2.39996 + signed() * 0.12;
+    for (let b = 0; b < branchCount; b++) {
+      const baseAngle = phase + (b + signed() * 0.19) * turn / branchCount;
+      const reach = breadth * (0.77 + 0.27 * random());
+      const root = h + signed() * (0.024 + 0.027 * (1 - u)) + 0.017 * Math.sin(2 * baseAngle + level);
+      const sweep = signed() * 0.23;
+      const droop = reach * (0.040 + 0.058 * random());
+      const upturn = Math.min(2.133 - 0.65 * reach - root, (young ? 0.094 : 0.055) + 0.094 * u + reach * (0.045 + 0.12 * random()));
+      const sunlit = 0.72 + 0.34 * random();
+      const snowPatch = random() * turn;
+
+      function branchY(t) {
+        return root - droop * Math.sin(t * Math.PI) + upturn * t * (0.36 + 0.64 * t);
+      }
+
+      const sprays = Math.round((young ? 0.67 : 1) * (8 + 9 * (1 - u)));
+      for (let k = 0; k < sprays; k++) {
+        const t = 0.10 + 0.87 * (k + 0.35 * random()) / sprays;
+        const angle = baseAngle + sweep * t;
+        const cx = Math.cos(angle);
+        const cz = Math.sin(angle);
+        const x = reach * t * cx;
+        const y = branchY(t);
+        const z = reach * t * cz;
+        for (const side of [-1, 1]) {
+          // Sweep backwards at the branch base and tighten near its leading tip.
+          const fan = side * (0.42 + 0.52 * (1 - t) + 0.21 * random());
+          const dx = Math.cos(angle + fan);
+          const dz = Math.sin(angle + fan);
+          const twigLength = (0.023 + reach * (0.07 + 0.18 * Math.sin(t * Math.PI))) * (0.79 + 0.35 * random());
+          const lift = Math.min(2.145 - 0.69 * (reach * t + twigLength) - y, 0.006 + 0.018 * u + twigLength * (0.28 + 0.45 * random()));
+          const snow = clamp(0.40 + 0.35 * Math.sin(4.2 * t + snowPatch) + 0.21 * t + signed() * 0.10);
+          const needleCount = 7 + Math.round(4 * (1 - u));
+          for (let n = 0; n < needleCount; n++) {
+            const s = (n + random()) / needleCount;
+            const branchSide = n % 2 ? 1 : -1;
+            const length = (0.004 + twigLength * (0.05 + 0.24 * (1 - s))) * (0.55 + random() * 0.58);
+            const forward = twigLength * s + length * (0.45 + random() * 0.46);
+            const across = branchSide * length * (0.7 + random() * 0.30);
+            const nx = x + forward * dx - across * dz;
+            const nz = z + forward * dz + across * dx;
+            const ny = y + lift * s * s + length * (-0.15 + 0.93 * random());
+
+            const light = clamp((0.16 + 0.49 * t + 0.25 * s + signed() * 0.12) * sunlit);
+            const frost = clamp((s - 0.17) * 1.76 + signed() * 0.16) * snow;
+            const red = mix(0.055 + 0.30 * light * light, 0.93, frost);
+            const green = mix(0.28 + 0.57 * light, 1.0, frost);
+            const blue = mix(0.14 + 0.36 * light, 0.88, frost);
+            speck(nx, ny, nz, red, green, blue, 1.55 + random() * 1.32);
+            // A second dimmer sample connects the brighter needles to the twig.
+            if (n % 4 === 0) {
+              speck(x + dx * twigLength * s, y + lift * s * s, z + dz * twigLength * s,
+                red * 0.68, green * 0.81, blue * 0.77, 1.6);
+            }
+            if (snow > 0.58 && s > 0.70 && random() < 0.15) {
+              speck(nx, ny + 0.002, nz, 0.91, 1.0, 0.85, 2.7 + 2.1 * random(), 1);
+            }
+          }
+        }
+      }
+
+      // A handful of baubles hang beneath outer twigs, at differing heights.
+      if (!young && u < 0.89 && (level / 2 + 2 * b) % 4 === 0 && random() > 0.13) {
+        const t = 0.76 + 0.21 * random();
+        const a = baseAngle + sweep * t;
+        ornaments.push({
+          x: reach * t * Math.cos(a), z: reach * t * Math.sin(a), y: branchY(t),
+          radius: (0.014 + 0.009 * random()) * (1 - 0.42 * u),
+          ruby: random() < 0.30
+        });
+      }
+    }
+  }
+
+  // The leader tapers to a point directly beneath the star.
+  for (let i = 0; i < 740; i++) {
+    const s = random();
+    const a = random() * turn;
+    const r = Math.pow(1 - s, 0.85) * (0.008 + random() * 0.048);
+    const light = 0.4 + random() * 0.5;
+    speck(r * Math.cos(a), 1.90 + s * 0.247, r * Math.sin(a), 0.62 * light, 0.98 * light, 0.64 * light, 1.7 + random());
+  }
+
+  for (const bauble of ornaments) {
+    const { x, y, z, radius, ruby } = bauble;
+    const cy = y - 1.65 * radius;
+    for (let i = 0; i < 10; i++) {
+      speck(x + signed() * radius * 0.17, cy + radius * (0.83 + i * 0.084), z + signed() * radius * 0.17, 0.87, 0.73, 0.40, 1.3, 2);
+    }
+    for (let i = 0; i < 115; i++) {
+      const dy = 1 - 2 * (i + 0.5) / 115;
+      const a = i * 2.39996;
+      const circle = Math.sqrt(1 - dy * dy);
+      const dx = circle * Math.cos(a);
+      const dz = circle * Math.sin(a);
+      const diffuse = 0.50 + 0.47 * Math.max(0, dx * -0.46 + dy * 0.8 + dz * 0.38);
+      const highlight = Math.pow(Math.max(0, dx * -0.39 + dy * 0.71 + dz * 0.585), 12);
+      speck(x + radius * dx, cy + radius * dy, z + radius * dz,
+        clamp(1.04 * diffuse + 0.66 * highlight),
+        clamp((ruby ? 0.15 : 0.67) * diffuse + 0.76 * highlight),
+        clamp((ruby ? 0.15 : 0.18) * diffuse + 0.68 * highlight), 1.95, 2);
+    }
+  }
+
+  // Champagne light follows an irregular festoon. Thin stretches separate the
+  // brighter, dusty arcs so the branch silhouette remains easy to read.
+  const ribbonSamples = 3500;
+  for (let i = 0; i < ribbonSamples; i++) {
+    const u = (i + random()) / ribbonSamples;
+    const a = -0.75 + u * turn * 3.40 + 0.15 * Math.sin(15 * u);
+    const accent = Math.pow(0.5 + 0.5 * Math.cos(2 * a + Math.sin(19 * u) * 0.65), 1.55);
+    if (random() > 0.12 + 0.88 * accent) continue;
+    const radial = crownRadius(u) * (0.954 + 0.048 * Math.cos(3 * a + 0.4)) + 0.009;
+    const ribbonY = 0.31 + 1.75 * u - (0.026 + 0.059 * (1 - u)) * (0.5 + 0.5 * Math.sin(2 * a + 0.70));
+    const scatter = random() ** 1.6;
+    const fan = scatter * (0.32 + accent * 0.68);
+    const radius = radial + fan * (0.031 + 0.105 * (1 - u)) - random() * 0.017;
+    const ry = ribbonY + fan * fan * (0.046 + 0.060 * (1 - u)) + signed() * (0.011 + 0.038 * fan);
+    const warm = random();
+    const x = radius * Math.cos(a);
+    const z = radius * Math.sin(a);
+    speck(x, ry, z, 1.0, 0.88 + 0.11 * warm, 0.65 + 0.28 * warm, 1.12 + random() * 1.37);
+    if (random() < 0.021 + accent * 0.027) speck(x, ry, z, 1, 0.92, 0.73, 3.5 + 1.9 * random(), 1);
+  }
+}
+  function makeAmbience(backCanvas, frontCanvas, random) {
+  const back = backCanvas.getContext("2d", { alpha: false });
+  const front = frontCanvas.getContext("2d");
+  frontCanvas.style.mixBlendMode = "screen";
+  const turn = Math.PI * 2;
+  const landscapeSeed = (random() * 4294967296) >>> 0;
+  let width = 0;
+  let height = 0;
+  let glints = [];
+  let flakes = [];
+  const highlights = document.createElement("canvas");
+  const glowMap = document.createElement("canvas");
+  const highlightCtx = highlights.getContext("2d");
+  const glowCtx = glowMap.getContext("2d");
+  let region = null;
+  let bloomTime = -Infinity, bloomYaw = NaN;
+
+  function repeatableNoise() {
+    let seed = landscapeSeed;
+    return () => {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+
+  function ellipseGlow(ctx, x, y, rx, ry, stops) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [position, color] of stops) gradient.addColorStop(position, color);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  function glowSprite(stops) {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 192;
+    ellipseGlow(sprite.getContext("2d"), 96, 96, 96, 96, stops);
+    return sprite;
+  }
+
+  const snowSprite = glowSprite([
+    [0, "#f5fbff"], [0.17, "rgba(220,241,255,.97)"],
+    [0.34, "rgba(191,219,255,.61)"], [0.57, "rgba(167,201,255,.18)"],
+    [1, "rgba(147,190,255,0)"]
+  ]);
+  const haloSprite = glowSprite([
+    [0, "rgba(255,246,183,.99)"], [0.10, "rgba(255,230,147,.90)"],
+    [0.23, "rgba(255,216,123,.38)"], [0.43, "rgba(255,201,118,.13)"],
+    [0.7, "rgba(255,185,110,.04)"], [1, "rgba(255,172,106,0)"]
+  ]);
+  const champagneSprite = glowSprite([
+    [0, "rgba(255,249,221,.89)"], [0.09, "rgba(255,225,172,.57)"],
+    [0.23, "rgba(255,196,126,.28)"], [0.41, "rgba(255,169,117,.12)"],
+    [0.67, "rgba(214,140,173,.046)"], [0.86, "rgba(159,132,200,.012)"],
+    [1, "rgba(159,132,200,0)"]
+  ]);
+  const streakSprite = glowSprite([
+    [0, "#fffdef"], [0.12, "rgba(255,237,187,.96)"],
+    [0.32, "rgba(255,204,133,.59)"], [0.55, "rgba(242,177,151,.25)"],
+    [0.73, "rgba(152,169,246,.18)"], [0.92, "rgba(126,156,238,.04)"],
+    [1, "rgba(126,156,238,0)"]
+  ]);
+  const irisSprite = glowSprite([
+    [0, "rgba(255,198,133,.18)"], [0.39, "rgba(232,169,129,.10)"],
+    [0.73, "rgba(160,186,188,.04)"], [0.82, "rgba(120,205,220,.11)"],
+    [0.87, "rgba(154,208,246,.16)"], [0.92, "rgba(180,150,224,.09)"],
+    [1, "rgba(126,136,215,0)"]
+  ]);
+
+  function glowAt(sprite, x, y, rx, ry = rx) {
+    front.drawImage(sprite, x - rx, y - ry, rx * 2, ry * 2);
+  }
+
+  function resize(nextWidth, nextHeight, dpr, view) {
+    width = Math.max(1, nextWidth);
+    height = Math.max(1, nextHeight);
+    for (const [canvas, context] of [[backCanvas, back], [frontCanvas, front]]) {
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+    }
+    const noise = repeatableNoise();
+    const { cx, floorY, unit } = view;
+    const left = Math.max(0, Math.floor(cx - unit * 1.17));
+    const right = Math.min(width, Math.ceil(cx + unit * 1.17));
+    const top = Math.max(0, Math.floor(view.project(0, 2.22, 0, 0).y - unit * 0.08));
+    const bottom = Math.min(height, Math.ceil(floorY + unit * 0.15));
+    region = { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+    const downsample = Math.min(0.26, 190 / Math.max(region.w, region.h));
+    for (const layer of [highlights, glowMap]) {
+      layer.width = Math.max(1, Math.ceil(region.w * downsample));
+      layer.height = Math.max(1, Math.ceil(region.h * downsample));
+    }
+    bloomTime = -Infinity;
+    bloomYaw = NaN;
+    const horizon = Math.max(0.15, Math.min(0.88, (floorY - unit * 0.56) / height));
+    const sky = back.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#090c31");
+    sky.addColorStop(horizon * 0.55, "#10174a");
+    sky.addColorStop(horizon * 0.88, "#1a246b");
+    sky.addColorStop(horizon, "#26357e");
+    sky.addColorStop(horizon + (1 - horizon) * 0.25, "#10183c");
+    sky.addColorStop(1, "#0a102d");
+    back.fillStyle = sky;
+    back.fillRect(0, 0, width, height);
+    ellipseGlow(back, cx + unit * 0.44, horizon * height - unit * 0.25,
+      width * 0.75, unit * 1.75, [
+        [0, "rgba(55,73,180,.49)"], [0.48, "rgba(49,61,159,.21)"],
+        [1, "rgba(38,42,142,0)"]
+      ]);
+    ellipseGlow(back, cx + unit * 0.8, horizon * height, width * 0.65, unit * 0.27, [
+      [0, "rgba(81,108,216,.34)"], [0.55, "rgba(67,89,196,.16)"],
+      [1, "rgba(65,82,180,0)"]
+    ]);
+    // Offset banks of blue mist keep the distant horizon from reading as a flat stripe.
+    ellipseGlow(back, cx - width * 0.39, horizon * height - unit * 0.14,
+      width * 0.47, unit * 0.38, [
+        [0, "rgba(54,64,151,.36)"], [0.45, "rgba(50,58,139,.17)"],
+        [1, "rgba(50,58,139,0)"]
+      ]);
+    ellipseGlow(back, cx + width * 0.31, horizon * height - unit * 0.08,
+      width * 0.33, unit * 0.21, [
+        [0, "rgba(91,101,203,.25)"], [0.52, "rgba(78,94,195,.13)"],
+        [1, "rgba(78,94,195,0)"]
+      ]);
+
+    glints = [];
+    const starCount = Math.min(520, Math.round(width * height / 3200));
+    for (let i = 0; i < starCount; i++) {
+      const x = noise() * width;
+      const y = noise() * (horizon * height + unit * 0.07);
+      const weight = Math.pow(noise(), 4.1);
+      const radius = 0.34 + 1.28 * weight;
+      back.fillStyle = "rgba(207,220,255," + (0.24 + weight * 0.65) + ")";
+      back.beginPath();
+      back.arc(x, y, radius, 0, turn);
+      back.fill();
+      if (weight > 0.76) {
+        const span = radius * 7;
+        back.globalAlpha = 0.32;
+        back.drawImage(snowSprite, x - span / 2, y - span / 2, span, span);
+        back.globalAlpha = 1;
+        glints.push({ x, y, radius, phase: noise() * turn, speed: 0.5 + noise() });
+      }
+    }
+
+    ellipseGlow(back, cx, floorY + unit * 0.018, unit * 1.74, unit * 0.28, [
+      [0, "rgba(130,155,244,.55)"], [0.22, "rgba(107,126,223,.45)"],
+      [0.55, "rgba(80,92,186,.27)"], [1, "rgba(65,77,160,0)"]
+    ]);
+    ellipseGlow(back, cx - unit * 0.12, floorY + unit * 0.012, unit * 0.93, unit * 0.108, [
+      [0, "rgba(163,193,244,.37)"], [0.54, "rgba(124,155,226,.24)"],
+      [1, "rgba(113,137,217,0)"]
+    ]);
+
+    // Use perspective spacing across the floor and a denser fall of snow beneath the boughs.
+    const groundCount = Math.min(2500, Math.round(unit * 5.8 + width * 0.30));
+    for (let i = 0; i < groundCount; i++) {
+      const nearTree = i < groundCount * 0.72;
+      const angle = noise() * turn;
+      const spread = Math.sqrt(-2 * Math.log(Math.max(0.0001, noise())));
+      const x = nearTree ? cx + Math.cos(angle) * spread * unit * 0.75 : noise() * width;
+      const y = nearTree ? floorY + Math.sin(angle) * spread * unit * 0.145 :
+        horizon * height + Math.sqrt(noise()) * (height - horizon * height);
+      if (x < 0 || x > width || y < horizon * height || y > height) continue;
+      const depth = Math.max(0, (y / height - horizon) / (1 - horizon));
+      const brilliance = Math.pow(noise(), 3.4);
+      const r = 0.31 + (0.56 + 1.15 * brilliance) * depth;
+      back.fillStyle = "rgba(208,225,255," + (0.18 + 0.73 * brilliance) + ")";
+      back.beginPath();
+      back.ellipse(x, y, r * 1.19, Math.max(0.15, r * 0.77), 0, 0, turn);
+      back.fill();
+      if (brilliance > 0.96 && Math.abs(x - cx) > unit * 0.13) {
+        glints.push({ x, y, radius: r * 0.72, phase: noise() * turn, speed: 0.85 + noise() });
+      }
+    }
+    // Wind carries crystals across the stage in broken, oblique drifts of differing widths.
+    const drifts = [
+      [-0.72, -0.050, 0.37, 0.052, -0.09, 0.75],
+      [ 0.21,  0.072, 0.24, 0.040,  0.13, 0.82],
+      [ 0.89,  0.140, 0.54, 0.056,  0.19, 1.00],
+      [ 1.51,  0.271, 0.34, 0.092, -0.13, 0.62],
+      [-1.27,  0.208, 0.41, 0.084,  0.17, 0.65],
+    ];
+    for (const [dx, dy, spreadX, spreadY, slope, density] of drifts) {
+      const centerX = cx + dx * unit;
+      const centerY = floorY + dy * unit;
+      ellipseGlow(back, centerX, centerY, spreadX * unit * 2.45, spreadY * unit * 3.5, [
+        [0, "rgba(118,142,247,.17)"], [0.46, "rgba(94,111,210,.09)"],
+        [1, "rgba(81,98,198,0)"]
+      ]);
+      const count = Math.round(unit * 1.27 * density);
+      let clumpX = 0, clumpY = 0;
+      for (let i = 0; i < count; i++) {
+        if (i % 10 === 0) {
+          const a = turn * noise();
+          const d = Math.sqrt(-2 * Math.log(Math.max(0.001, noise())));
+          clumpX = Math.cos(a) * d * spreadX * unit * 0.87;
+          clumpY = Math.sin(a) * d * spreadY * unit * 0.75 + clumpX * slope;
+        }
+        const x = centerX + clumpX + (noise() - noise()) * spreadX * unit * 0.69;
+        const y = centerY + clumpY + (noise() - noise()) * spreadY * unit * 1.42;
+        if (x < 0 || x > width || y < horizon * height || y > height) continue;
+        const luminance = Math.pow(noise(), 1.75);
+        const size = 0.33 + luminance * (0.83 + Math.max(0, dy) * 2.20);
+        back.fillStyle = "rgba(216,229,255," + (0.15 + luminance * 0.82) + ")";
+        back.beginPath();
+        back.ellipse(x, y, size * 1.19, size * 0.81, slope, 0, turn);
+        back.fill();
+        if (luminance > 0.954) {
+          const span = size * 7.4;
+          back.globalAlpha = 0.28;
+          back.drawImage(snowSprite, x - span / 2, y - span / 2, span, span);
+          back.globalAlpha = 1;
+          glints.push({ x, y, radius: size, phase: noise() * turn, speed: 0.66 + noise() });
+        }
+      }
+    }
+    ellipseGlow(back, cx + unit * 0.012, floorY + unit * 0.006, unit * 0.29, unit * 0.05, [
+      [0, "rgba(3,8,22,.88)"], [0.36, "rgba(4,10,26,.63)"], [1, "rgba(6,11,27,0)"]
+    ]);
+
+    flakes = [];
+    const flakeCount = Math.max(22, Math.min(124, Math.round(width * height / 10500)));
+    for (let i = 0; i < flakeCount; i++) {
+      const layer = Math.pow(noise(), 2.8);
+      flakes.push({
+        u: noise(), v: noise(), phase: noise() * turn,
+        radius: 0.75 + 3.8 * layer, speed: 5 + 24 * layer,
+        sway: 3 + 16 * layer, opacity: 0.33 + 0.58 * layer
+      });
+    }
+  }
+
+  function drawCanopyBloom(treeCanvas, time, yaw) {
+    if (!treeCanvas || !region) return;
+    // Extract the bright end of the canopy into a small texture. Dual-radius blur
+    // gives each light a tight core and wider spill, with no CPU pixel readbacks.
+    if (time < bloomTime || time - bloomTime >= 1 / 18 ||
+        !Number.isFinite(bloomYaw) || Math.abs(yaw - bloomYaw) > 0.02 ||
+        (time === bloomTime && yaw !== bloomYaw)) {
+      const w = highlights.width, h = highlights.height;
+      const sx = treeCanvas.width / width, sy = treeCanvas.height / height;
+      highlightCtx.clearRect(0, 0, w, h);
+      highlightCtx.filter = "saturate(1.08) contrast(1.75) brightness(1.38)";
+      highlightCtx.drawImage(treeCanvas, region.x * sx, region.y * sy,
+        region.w * sx, region.h * sy, 0, 0, w, h);
+      glowCtx.clearRect(0, 0, w, h);
+      glowCtx.globalCompositeOperation = "lighter";
+      glowCtx.filter = "blur(3.35px)";
+      glowCtx.globalAlpha = 0.34;
+      glowCtx.drawImage(highlights, 0, 0);
+      glowCtx.filter = "blur(1.05px)";
+      glowCtx.globalAlpha = 0.42;
+      glowCtx.drawImage(highlights, 0, 0);
+      bloomTime = time;
+      bloomYaw = yaw;
+    }
+    front.drawImage(glowMap, region.x, region.y, region.w, region.h);
+  }
+
+  function drawTopper(time, yaw, view) {
+    const tip = view.project(0, 2.225, 0, yaw);
+    const radius = view.unit * 0.095;
+    const pulse = 0.965 + 0.035 * Math.cos(time * 1.5);
+    const breadth = 0.93 + 0.07 * Math.cos(yaw);
+    front.save();
+    front.translate(tip.x, tip.y);
+    front.globalCompositeOperation = "lighter";
+    front.globalAlpha = pulse;
+    glowAt(champagneSprite, 0, 0, radius * 7.2, radius * 6.2);
+    glowAt(haloSprite, 0, 0, radius * 3.6);
+    const flareX = radius * -0.10;
+    const flareY = radius * -0.18;
+    const streakWidth = Math.min(radius * 7.8, width * 0.43);
+    front.globalAlpha = 0.67 * pulse;
+    glowAt(streakSprite, flareX, flareY, streakWidth, radius * 0.36);
+    front.globalAlpha = pulse;
+    glowAt(streakSprite, flareX, flareY, streakWidth, Math.max(1.2, radius * 0.074));
+
+    // Faint internal reflections follow the line from the light through the optical center.
+    const pathX = width * 0.47 - tip.x, pathY = height * 0.51 - tip.y;
+    front.globalAlpha = 0.68 * pulse;
+    glowAt(irisSprite, pathX * 0.37, pathY * 0.37, radius * 0.36);
+    glowAt(irisSprite, pathX * 0.58, pathY * 0.58, radius * 0.88);
+    front.globalAlpha = 0.48 * pulse;
+    glowAt(irisSprite, pathX * 1.31, pathY * 1.31, radius * 1.65);
+    front.globalAlpha = pulse;
+    // Tapered diffraction rays beyond the star, brightest towards its facets.
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI * 0.5 - 0.09;
+      const length = radius * (k % 2 ? 1.72 : 2.10);
+      front.save();
+      front.rotate(a);
+      const ray = front.createLinearGradient(0, 0, length, 0);
+      ray.addColorStop(0, "rgba(255,235,169,.64)");
+      ray.addColorStop(0.42, "rgba(255,230,159,.27)");
+      ray.addColorStop(1, "rgba(255,222,147,0)");
+      front.fillStyle = ray;
+      front.beginPath();
+      front.moveTo(0, -radius * 0.084);
+      front.lineTo(length, 0);
+      front.lineTo(0, radius * 0.084);
+      front.closePath();
+      front.fill();
+      front.restore();
+    }
+    front.globalCompositeOperation = "source-over";
+    front.globalAlpha = 1;
+    front.scale(breadth, 1);
+    const crownX = radius * 0.095 * Math.sin(yaw - 0.6);
+    const crownY = -radius * 0.032;
+    const ring = Array.from({ length: 10 }, (_, i) => {
+      const angle = -Math.PI / 2 + i * Math.PI / 5;
+      const r = radius * (i % 2 ? 0.428 : 1);
+      return [Math.cos(angle) * r, Math.sin(angle) * r];
+    });
+    front.beginPath();
+    front.moveTo(...ring[0]);
+    for (let i = 1; i < ring.length; i++) front.lineTo(...ring[i]);
+    front.closePath();
+    front.fillStyle = "#ffdb86";
+    front.fill();
+    const lightAzimuth = -2.1 + Math.sin(yaw) * 0.6;
+    for (let i = 0; i < ring.length; i++) {
+      const normal = -Math.PI / 2 + (i + 0.5) * Math.PI / 5 + (i % 2 ? 0.8 : -0.8);
+      const lit = 0.5 + 0.5 * Math.cos(normal - lightAzimuth);
+      front.fillStyle = "rgb(" + Math.round(243 + lit * 12) + "," +
+        Math.round(174 + lit * 79) + "," + Math.round(78 + lit * 146) + ")";
+      front.beginPath();
+      front.moveTo(crownX, crownY);
+      front.lineTo(...ring[i]);
+      front.lineTo(...ring[(i + 1) % 10]);
+      front.closePath();
+      front.fill();
+    }
+    front.strokeStyle = "rgba(255,250,211,.76)";
+    front.lineWidth = Math.max(0.44, radius * 0.027);
+    front.beginPath();
+    front.moveTo(...ring[0]);
+    front.lineTo(crownX, crownY);
+    front.lineTo(...ring[8]);
+    front.stroke();
+    // A champagne-white reflection sits on the upper facet; the lower folds retain their gold.
+    front.globalCompositeOperation = "lighter";
+    glowAt(haloSprite, flareX, flareY, radius * 0.97);
+    glowAt(streakSprite, flareX, flareY, radius * 1.10, Math.max(1.2, radius * 0.095));
+    front.save();
+    front.translate(flareX, flareY);
+    front.rotate(-0.24);
+    glowAt(streakSprite, 0, 0, Math.max(1, radius * 0.065), radius * 0.84);
+    front.restore();
+    front.restore();
+  }
+
+  function draw(time, yaw, view, treeCanvas) {
+    front.clearRect(0, 0, width, height);
+    drawCanopyBloom(treeCanvas, time, yaw);
+    for (const g of glints) {
+      const sparkle = Math.max(0, Math.sin(time * g.speed + g.phase));
+      if (sparkle < 0.72) continue;
+      front.globalAlpha = (sparkle - 0.72) * 1.5;
+      const span = g.radius * 7;
+      front.drawImage(snowSprite, g.x - span / 2, g.y - span / 2, span, span);
+    }
+    front.globalAlpha = 1;
+    drawTopper(time, yaw, view);
+    for (const f of flakes) {
+      const x = (f.u * (width + 48) + time * f.speed * 0.16 +
+        Math.sin(time * 0.32 + f.phase) * f.sway + 48) % (width + 48) - 24;
+      const y = (f.v * (height + 24) + time * f.speed) % (height + 24) - 12;
+      front.globalAlpha = f.opacity;
+      const size = f.radius * 3.2;
+      front.drawImage(snowSprite, x - size / 2, y - size / 2, size, size);
+    }
+    front.globalAlpha = 1;
+  }
+
+  return { resize, draw };
+}
+  function seededRandom(initial) {
+  let seed = initial >>> 0;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+const stage = document.getElementById("stage");
+let treeCanvas = document.getElementById("tree");
+const ambience = makeAmbience(document.getElementById("sky"), document.getElementById("air"), seededRandom(739201));
+const compact = matchMedia("(max-aspect-ratio: 6/5), (max-width: 760px)");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const pivot = 1.05;
+const distance = 6.8;
+const tilt = 0.085;
+const pitchSin = Math.sin(tilt);
+const pitchCos = Math.cos(tilt);
+let view, dpr;
+
+function makeView(width, height) {
+  const unit = Math.min(width * 0.50, height * 0.344);
+  const cx = width * (compact.matches ? 0.5 : 0.527);
+  const floorY = height * 0.489 + unit * 1.08;
+  const centerY = floorY - unit * pivot * pitchCos * distance / (distance + pivot * pitchSin);
+  return {
+    width, height, unit, cx, floorY, centerY,
+    project(x, y, z, yaw) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const horizontal = c * x + s * z;
+      const rotatedZ = c * z - s * x;
+      const up = (y - pivot) * pitchCos - rotatedZ * pitchSin;
+      const depth = (y - pivot) * pitchSin + rotatedZ * pitchCos;
+      const scale = distance / (distance - depth);
+      return { x: cx + horizontal * unit * scale, y: centerY - up * unit * scale, depth, scale };
+    }
+  };
+}
+
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+attribute vec3 pigment;
+attribute vec3 particle;
+uniform vec2 screen;
+uniform vec2 origin;
+uniform vec2 pitch;
+uniform float yaw;
+uniform float clock;
+uniform float unit;
+uniform float density;
+uniform float camera;
+uniform float pivotY;
+varying vec3 color;
+varying float kind;
+varying float shimmer;
+varying float flare;
+
+vec3 rotateY(vec3 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(
+    p.x * c + p.z * s,
+    p.y,
+    p.z * c - p.x * s
+  );
+}
+
+void main() {
+  vec3 p = rotateY(position, yaw);
+  p.y -= pivotY;
+  float up = dot(p.yz, vec2(pitch.x, -pitch.y));
+  float depth = dot(p.yz, pitch.yx);
+  float perspective = camera / (camera - depth);
+  vec2 pos = vec2(p.x, -up) * unit * perspective;
+  vec2 clip = (origin + pos) / screen * 2.0 - 1.0;
+  kind = particle.y;
+  shimmer = 0.5 + 0.5 * sin(clock * (1.25 + particle.z) + particle.z * 75.0);
+  flare = step(0.967, particle.z);
+  float scale = max(0.72, unit / 270.0) * perspective;
+  float size = max(0.82, particle.x * scale * (kind < 0.5 ? 1.25 : 1.0));
+  if (kind > 0.5 && kind < 1.5) {
+    size *= (2.8 + 0.3 * shimmer) * (1.0 + 2.8 * flare);
+  }
+  gl_PointSize = size * density;
+  gl_Position = vec4(clip.x, -clip.y, -depth / 3.0, 1.0);
+  float light = clamp(0.92 + 0.22 * p.z - 0.09 * p.x, 0.69, 1.13);
+  color = pigment * (kind < 0.5 ? light : 1.0);
+}`;
+
+const fragmentSource = `
+precision mediump float;
+varying vec3 color;
+varying float kind;
+varying float shimmer;
+varying float flare;
+void main() {
+  vec2 point = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(point, point);
+  if (r2 > 1.0) discard;
+  if (kind > 0.5 && kind < 1.5) {
+    vec2 lens = point * (1.0 + 2.8 * flare);
+    float distance2 = dot(lens, lens);
+    float core = exp(-distance2 * 19.0);
+    float halo = exp(-distance2 * 3.4) * (1.0 - r2);
+    // Fine diffraction spikes on scattered lights. Their source remains on the rotating branch.
+    vec2 rays = abs(vec2(point.x + 0.24 * point.y, point.y - 0.24 * point.x));
+    float spikes = exp(-min(rays.x, rays.y) * 48.0) * pow(1.0 - r2, 2.6);
+    vec3 light = mix(color, vec3(1.0, 0.97, 0.86), core * 0.23);
+    float intensity = core * 0.90 + halo * 0.30 + flare * spikes * (0.40 + 0.46 * shimmer);
+    gl_FragColor = vec4(light, min(1.0, intensity) * (0.72 + 0.28 * shimmer));
+  } else {
+    float edge = 1.0 - smoothstep(0.43, 1.0, r2);
+    if (edge < 0.075) discard;
+    gl_FragColor = vec4(color, edge);
+  }
+}`;
+
+function makeGLRenderer(canvas) {
+  const gl = canvas.getContext("webgl", { alpha: true, depth: true, antialias: false, premultipliedAlpha: true });
+  if (!gl) throw new Error("WebGL unavailable");
+  function shader(type, source) {
+    const result = gl.createShader(type);
+    gl.shaderSource(result, source);
+    gl.compileShader(result);
+    if (!gl.getShaderParameter(result, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(result));
+    return result;
+  }
+  const program = gl.createProgram();
+  const vertex = shader(gl.VERTEX_SHADER, vertexSource);
+  const fragment = shader(gl.FRAGMENT_SHADER, fragmentSource);
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  gl.useProgram(program);
+  const uniforms = Object.fromEntries(["yaw","clock","unit","density","origin","screen","pitch","pivotY","camera"]
+    .map(name => [name, gl.getUniformLocation(program, name)]));
+  const lights = [], solids = [];
+  const noise = seededRandom(13107);
+  buildTree((x, y, z, r, g, b, size, kind) => {
+    (kind === 1 ? lights : solids).push(x, y, z, r, g, b, size, kind, noise());
+  }, seededRandom(65120), 1);
+  const data = new Float32Array(solids.length + lights.length);
+  data.set(solids);
+  data.set(lights, solids.length);
+  const solidCount = solids.length / 9;
+  const lightCount = lights.length / 9;
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  ["position","pigment","particle"].forEach((name, i) => {
+    const location = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 36, i * 12);
+  });
+  gl.clearColor(0, 0, 0, 0);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND);
+  gl.uniform2f(uniforms.pitch, pitchCos, pitchSin);
+  gl.uniform1f(uniforms.camera, distance);
+  gl.uniform1f(uniforms.pivotY, pivot);
+  return {
+    resize() {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(uniforms.screen, view.width, view.height);
+      gl.uniform2f(uniforms.origin, view.cx, view.centerY);
+      gl.uniform1f(uniforms.unit, view.unit);
+      gl.uniform1f(uniforms.density, dpr);
+    },
+    draw(time, angle) {
+      gl.depthMask(true);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform1f(uniforms.yaw, angle);
+      gl.uniform1f(uniforms.clock, time);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.POINTS, 0, solidCount);
+      gl.depthMask(false);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.POINTS, solidCount, lightCount);
+    }
+  };
+}
+
+function makeCanvasRenderer(canvas) {
+  const ctx = canvas.getContext("2d");
+  const points = [];
+  const noise = seededRandom(29810);
+  const buckets = Array.from({ length: 40 }, () => []);
+  const sparkle = document.createElement("canvas");
+  sparkle.width = sparkle.height = 64;
+  const star = sparkle.getContext("2d");
+  star.translate(32, 32);
+  star.rotate(0.23);
+  const ray = star.createRadialGradient(0, 0, 0, 0, 0, 30);
+  ray.addColorStop(0, "#fffbe3");
+  ray.addColorStop(0.36, "rgba(255,248,218,.65)");
+  ray.addColorStop(1, "rgba(255,248,218,0)");
+  star.fillStyle = ray;
+  for (let i = 0; i < 4; i++) {
+    star.beginPath();
+    star.moveTo(0, -2);
+    star.lineTo(30, 0);
+    star.lineTo(0, 2);
+    star.fill();
+    star.rotate(Math.PI / 2);
+  }
+  buildTree((x, y, z, r, g, b, size, kind) => {
+    const rgb = [r, g, b].map(value => Math.round(Math.min(1, value) * 255));
+    points.push({ x, y, z, size, kind, phase: noise() * 7, color: "rgb(" + rgb.join(",") + ")" });
+  }, seededRandom(65120), 0.24);
+  return {
+    resize() { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); },
+    draw(time, angle) {
+      ctx.clearRect(0, 0, view.width, view.height);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const base = Math.max(0.72, view.unit / 270);
+      for (const bucket of buckets) bucket.length = 0;
+      for (const p of points) {
+        const z = p.z * c - p.x * s;
+        const y = p.y - pivot;
+        const depth = y * pitchSin + z * pitchCos;
+        const scale = distance / (distance - depth);
+        p.sx = view.cx + (p.x * c + p.z * s) * view.unit * scale;
+        p.sy = view.centerY - (y * pitchCos - z * pitchSin) * view.unit * scale;
+        p.radius = Math.max(0.50, p.size * base * scale * (p.kind === 0 ? 0.76 : 0.60));
+        buckets[Math.max(0, Math.min(39, Math.floor((depth + 1.15) * 17)))].push(p);
+      }
+      for (const bucket of buckets) {
+        for (const p of bucket) {
+          ctx.fillStyle = p.color;
+          if (p.kind === 1) {
+            const d = p.radius * (2.1 + 0.25 * Math.sin(time * 1.8 + p.phase));
+            ctx.globalAlpha = 0.13;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, d, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            if (p.phase > 6.65) {
+              const reach = d * 3.6;
+              ctx.drawImage(sparkle, p.sx - reach, p.sy - reach, 2 * reach, 2 * reach);
+            }
+          }
+          ctx.fillRect(p.sx - p.radius, p.sy - p.radius, p.radius * 2, p.radius * 2);
+        }
+      }
+    }
+  };
+}
+
+let renderer;
+function useCanvasFallback() {
+  const replacement = treeCanvas.cloneNode(false);
+  treeCanvas.replaceWith(replacement);
+  treeCanvas = replacement;
+  renderer = makeCanvasRenderer(treeCanvas);
+}
+try {
+  renderer = makeGLRenderer(treeCanvas);
+  treeCanvas.addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    useCanvasFallback();
+    resize();
+  }, { once: true });
+} catch { useCanvasFallback(); }
+
+const sourceButton = document.getElementById("sourceButton");
+const codeBlock = document.getElementById("sourceCode");
+const snippet = codeBlock.textContent;
+codeBlock.textContent = "";
+const token = /#[^\n]*|\b(?:def|return|in|for|if|else|from|import|yield|\d+(?:\.\d+)?)\b/g;
+let from = 0;
+for (const word of snippet.matchAll(token)) {
+  codeBlock.append(document.createTextNode(snippet.slice(from, word.index)));
+  const span = document.createElement("span");
+  span.className = word[0].startsWith("#") ? "comment" : /^\d/.test(word[0]) ? "number" : "keyword";
+  span.textContent = word[0];
+  codeBlock.append(span);
+  from = word.index + word[0].length;
+}
+codeBlock.append(document.createTextNode(snippet.slice(from)));
+function setCodeOpen(open) {
+  sourceButton.setAttribute("aria-expanded", String(open));
+  sourceButton.title = open ? "隐藏装饰代码" : "显示装饰代码";
+  sourceButton.setAttribute("aria-label", sourceButton.title);
+  codeBlock.hidden = !open;
+}
+setCodeOpen(true);
+sourceButton.addEventListener("click", () => setCodeOpen(codeBlock.hidden));
+
+const play = document.getElementById("play");
+const full = document.getElementById("full");
+let running = !reduced.matches;
+let time = 0, angle = 0.45, previous = 0, frameId = 0, pointerId = null, lastX = 0;
+function paint() {
+  renderer.draw(time, angle);
+  ambience.draw(time, angle, view, treeCanvas);
+}
+function frame(stamp) {
+  frameId = 0;
+  if (!running || document.hidden) return;
+  const dt = previous ? Math.min(0.08, (stamp - previous) / 1000) : 0;
+  previous = stamp;
+  time += dt;
+  if (pointerId === null) angle = (angle + dt * 0.14) % (Math.PI * 2);
+  paint();
+  frameId = requestAnimationFrame(frame);
+}
+function syncPlayback() {
+  cancelAnimationFrame(frameId);
+  frameId = 0;
+  previous = 0;
+  const action = running ? "暂停动画" : "继续动画";
+  play.setAttribute("aria-label", action);
+  play.title = action + "（空格）";
+  document.getElementById("playIcon").toggleAttribute("hidden", running);
+  document.getElementById("pauseIcon").toggleAttribute("hidden", !running);
+  if (running && !document.hidden) frameId = requestAnimationFrame(frame);
+}
+function resize() {
+  const rect = stage.getBoundingClientRect();
+  dpr = Math.min(Math.max(1.25, window.devicePixelRatio || 1), 2,
+    Math.sqrt(5500000 / Math.max(1, rect.width * rect.height)));
+  view = makeView(rect.width, rect.height);
+  treeCanvas.width = Math.max(1, Math.round(view.width * dpr));
+  treeCanvas.height = Math.max(1, Math.round(view.height * dpr));
+  renderer.resize();
+  ambience.resize(view.width, view.height, dpr, view);
+  paint();
+}
+function togglePlayback() { running = !running; syncPlayback(); }
+play.addEventListener("click", togglePlayback);
+document.addEventListener("visibilitychange", syncPlayback);
+reduced.addEventListener("change", () => { running = !reduced.matches; syncPlayback(); });
+window.addEventListener("resize", resize);
+stage.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  pointerId = event.pointerId;
+  lastX = event.clientX;
+  stage.setPointerCapture(pointerId);
+  stage.classList.add("dragging");
+});
+stage.addEventListener("pointermove", event => {
+  if (event.pointerId !== pointerId) return;
+  angle += (event.clientX - lastX) / view.unit * 1.65;
+  lastX = event.clientX;
+  if (!running) paint();
+});
+function release(event) {
+  if (event.pointerId !== pointerId) return;
+  pointerId = null;
+  stage.classList.remove("dragging");
+}
+stage.addEventListener("pointerup", release);
+stage.addEventListener("pointercancel", release);
+stage.addEventListener("lostpointercapture", release);
+document.addEventListener("keydown", event => {
+  if (event.target.closest("button") || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.code === "Space") { event.preventDefault(); if (!event.repeat) togglePlayback(); }
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault(); angle += event.key === "ArrowLeft" ? -0.15 : 0.15; paint();
+  }
+});
+full.hidden = !document.fullscreenEnabled;
+full.addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { full.title = "当前窗口不支持全屏"; }
+});
+document.addEventListener("fullscreenchange", () => {
+  const active = Boolean(document.fullscreenElement);
+  const action = active ? "退出全屏" : "进入全屏";
+  full.setAttribute("aria-label", action);
+  full.title = action;
+  document.getElementById("fullShape").setAttribute("d", active ?
+    "M7 3v4H3m10-4v4h4m0 6h-4v4M3 13h4v4" : "M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4");
+});
+resize();
+syncPlayback();
+})();
+</script>
+</body>
+</html>
+
